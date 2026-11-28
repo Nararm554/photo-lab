@@ -10,8 +10,8 @@ android {
         applicationId = "am.photolab"
         minSdk = 29
         targetSdk = 34
-        versionCode = 5
-        versionName = "2.2"
+        versionCode = 6
+        versionName = "2.3"
     }
 
     // Постоянная подпись: обновления ставятся поверх старой версии

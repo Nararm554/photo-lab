@@ -41,6 +41,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 main{display:grid;grid-template-columns:minmax(0,1fr) 390px;height:calc(100vh - 65px);height:calc(100dvh - 65px)}
 .stage{position:relative;background:var(--desk);display:grid;place-items:center;padding:clamp(14px,3vw,40px);overflow:hidden}
 .stage canvas{max-width:100%;max-height:100%;border:5px solid #fff;background:#fff;box-shadow:0 18px 40px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.25);touch-action:manipulation}
+.stage canvas.paint{touch-action:none;cursor:crosshair}
 .stage.drag{outline:3px dashed var(--acc);outline-offset:-12px}
 .cmp{position:absolute;right:12px;bottom:12px;background:rgba(20,18,18,.78);color:#fff;border-color:transparent;backdrop-filter:blur(6px);font-size:14px;user-select:none;-webkit-user-select:none}
 .cmp.on{background:var(--acc)}
@@ -53,7 +54,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 390px;height:calc(100vh - 
 /* панель */
 .panel{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
 .tabs{display:flex;border-bottom:1px solid var(--line);background:var(--panel)}
-.tabs button{flex:1;flex-direction:column;gap:2px;border:0;border-radius:0;background:none;color:var(--mute);min-height:60px;padding:6px 2px;font-size:12.5px;font-weight:600}
+.tabs button{flex:1;flex-direction:column;gap:2px;border:0;border-radius:0;background:none;color:var(--mute);min-height:60px;padding:6px 0;font-size:12px;font-weight:600;white-space:nowrap}
 .tabs button[aria-selected=true]{color:var(--acc)}
 .tabs button[aria-selected=true]::after{content:"";position:absolute;left:25%;right:25%;top:0;height:3px;border-radius:0 0 3px 3px;background:var(--acc)}
 .panes{overflow:auto;flex:1}
@@ -178,6 +179,7 @@ a{color:var(--acc)}
       <button role="tab" aria-selected="false" data-t="adj"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Настройки</button>
       <button role="tab" aria-selected="false" data-t="flt"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="9" r="5"/><circle cx="15" cy="9" r="5"/><circle cx="12" cy="15" r="5"/></svg>Фильтры</button>
       <button role="tab" aria-selected="false" data-t="geo"><svg class="i" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>Кадр</button>
+      <button role="tab" aria-selected="false" data-t="er"><svg class="i" viewBox="0 0 24 24"><path d="M20 20H9L4 15a2 2 0 0 1 0-2.8L13.2 3a2 2 0 0 1 2.8 0L21 8a2 2 0 0 1 0 2.8L11 20"/><path d="M8 11l6 6"/></svg>Ластик</button>
     </nav>
     <div class="panes">
       <div class="pane on" id="p-ai">
@@ -200,16 +202,24 @@ a{color:var(--acc)}
         </div>
         <div class="card" id="genCard">
           <div class="rowh"><h3>Убрать лишнее</h3><span class="chip" style="min-height:26px;display:inline-flex;align-items:center;border:1px solid var(--line)">ИИ · Gemini</span></div>
-          <p class="small">ИИ перерисует фото: уберёт надписи, кнопки, лишние предметы или заменит фон. Результат — новое фото примерно 1000 px по длинной стороне.</p>
+          <p class="small">ИИ перерисует фото: уберёт надписи, предметы или заменит фон. <b>Платно:</b> Google даёт эту функцию только с подключённой оплатой (Billing в AI Studio). Бесплатная замена — вкладка «Ластик».</p>
           <textarea id="gen-txt" placeholder="Что убрать или изменить? Например: убери весь текст, кнопки и значки интерфейса"></textarea>
           <div class="chips" id="gen-sug"></div>
           <button class="big" id="gen-go">Изменить картинку</button>
-          <button id="gen-undo" hidden>↶ Вернуть фото как было</button>
-          <p class="small" id="gen-na" hidden></p>
+                    <p class="small" id="gen-na" hidden></p>
         </div>
       </div>
       <div class="pane" id="p-adj"></div>
       <div class="pane" id="p-flt"><p class="small">Нажмите на фильтр — потом можно подправить его во вкладке «Настройки».</p><div class="flt" id="flt"></div></div>
+      <div class="pane" id="p-er">
+        <div class="card"><h3>Ластик</h3>
+          <p class="small">Закрасьте пальцем надпись, кнопку или лишний предмет — приложение заполнит это место окружающим фоном. Бесплатно и без интернета. Лучше всего работает на ровном фоне; на мелком узоре может остаться пятно.</p>
+          <div class="sl"><label for="er-size">Размер кисти</label><output class="v" id="er-sv">36 px</output><input type="range" id="er-size" min="10" max="90" value="36"></div>
+          <button class="pri big" id="er-go" disabled>Стереть выделенное</button>
+          <button id="er-clear">Очистить выделение</button>
+          <p class="small">Совет: стирайте по одному объекту за раз и захватывайте немного фона вокруг.</p>
+        </div>
+      </div>
       <div class="pane" id="p-geo">
         <div class="card"><h3>Поворот и отражение</h3>
           <div class="grid2">
@@ -377,8 +387,9 @@ function autoParams(){const g=geo(360),d=g.getContext("2d",{willReadFrequently:t
  return {p,note:"Авто: "+parts.join(", ")+"."}}
 
 // ---------- рендер ----------
+let lastOut=null;
 function render(){cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{if(!src)return;const g=geo(1200);const out=showOrig?g:proc(g,st.a);
- cv.width=out.width;cv.height=out.height;cx.drawImage(out,0,0)})}
+ const resized=cv.width!==out.width||cv.height!==out.height;cv.width=out.width;cv.height=out.height;lastOut=out;if(resized&&!maskDirty){mask.width=cv.width;mask.height=cv.height}drawOverlay()})}
 function thumbs(){if(!src)return;const g=geo(180),s=Math.min(g.width,g.height),t=document.createElement("canvas");t.width=t.height=s;t.getContext("2d").drawImage(g,(g.width-s)/2,(g.height-s)/2,s,s,0,0,s,s);
  document.querySelectorAll("#flt canvas").forEach((c,i)=>{const k=document.createElement("canvas");k.width=k.height=s;k.getContext("2d").drawImage(t,0,0);proc(k,{...Z,...PRE[i][1]});c.width=c.height=s;c.getContext("2d").drawImage(k,0,0)})}
 
@@ -395,7 +406,7 @@ const fmtV=v=>(v>0&&!["sharp","vig","grain","fade"].includes(v)?"+":"")+v;
 function syncUI(){SL.forEach(([k])=>{const v=st.a[k];$("s-"+k).value=v;const o=$("o-"+k);o.textContent=(v>0&&!["fade","sharp","vig","grain"].includes(k)?"+":"")+v;o.classList.toggle("ch",v!==0)});
  document.querySelectorAll("#flt button").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.i===st.pre));
  document.querySelectorAll("#ratios button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.r===st.ratio));
- $("undo").disabled=!hist.length;$("redo").disabled=!fut.length}
+ $("undo").disabled=!hist.length&&!bake.length;$("redo").disabled=!fut.length}
 const snap=()=>JSON.stringify(st);
 function push(){hist.push(snap());if(hist.length>80)hist.shift();fut=[]}
 function geoKey(s){return [s.rot,s.fh,s.fv,s.ratio].join()}
@@ -412,12 +423,12 @@ $("rr").onclick=()=>src&&commit(()=>{st.rot=(st.rot+90)%360});
 $("fh").onclick=()=>src&&commit(()=>{st.fh=!st.fh});
 $("fv").onclick=()=>src&&commit(()=>{st.fv=!st.fv});
 function restore(s){const gk=geoKey(st);st=JSON.parse(s);syncUI();render();if(geoKey(st)!==gk)thumbs()}
-function undo(){if(!hist.length)return;fut.push(snap());restore(hist.pop())}
+function undo(){if(!hist.length){if(bake.length)bakePop();return}fut.push(snap());restore(hist.pop())}
 function redo(){if(!fut.length)return;hist.push(snap());restore(fut.pop())}
 $("undo").onclick=undo;$("redo").onclick=redo;
 document.addEventListener("keydown",e=>{if(!(e.ctrlKey||e.metaKey))return;const k=e.key.toLowerCase();if(k==="z"&&!e.shiftKey){e.preventDefault();undo()}else if(k==="y"||(k==="z"&&e.shiftKey)){e.preventDefault();redo()}});
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));
- document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id==="p-"+b.dataset.t));if(innerWidth<=860)scrollTo({top:0})});
+ document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id==="p-"+b.dataset.t));eraseOn=b.dataset.t==="er";cv.classList.toggle("paint",eraseOn);drawOverlay();if(innerWidth<=860)scrollTo({top:0})});
 const cmp=$("cmp"),on=e=>{e.preventDefault();showOrig=true;cmp.classList.add("on");render()},off=()=>{if(showOrig){showOrig=false;cmp.classList.remove("on");render()}};
 cmp.addEventListener("pointerdown",on);["pointerup","pointerleave","pointercancel"].forEach(t=>cmp.addEventListener(t,off));cmp.addEventListener("contextmenu",e=>e.preventDefault());
 // листы
@@ -426,7 +437,7 @@ document.querySelectorAll(".sheet").forEach(s=>{s.addEventListener("click",e=>{i
 document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelectorAll(".sheet").forEach(s=>s.hidden=true)});
 
 // ---------- загрузка ----------
-function setSrc(img,label){src=img;srcPrev=null;hist=[];fut=[];st=fresh();$("empty").hidden=true;cv.hidden=false;$("cmp").hidden=false;$("info").textContent=label;
+function setSrc(img,label){src=img;bake.length=0;clearMask();hist=[];fut=[];st=fresh();$("empty").hidden=true;cv.hidden=false;$("cmp").hidden=false;$("info").textContent=label;
  ["saveBtn","autoBtn"].forEach(id=>$(id).disabled=false);$("autoNote").hidden=true;syncUI();render();thumbs();aiState(false)}
 function load(f){if(!f||!(f.type||"").startsWith("image/")){toast("Это не изображение");return}const u=URL.createObjectURL(f),im=new Image();
  im.onload=()=>{name=(f.name||"photo").replace(/\.[^.]+$/,"");setSrc(im,im.naturalWidth+"×"+im.naturalHeight)};
@@ -553,9 +564,8 @@ $("ai-stop").onclick=()=>ctl&&ctl.abort();
 const GSUG=["Убери весь текст и интерфейс","Убери людей на фоне","Замени фон на однотонный","Сделай небо закатным"];
 $("gen-sug").innerHTML=GSUG.map(s=>`<button>${s}</button>`).join("");
 $("gen-sug").addEventListener("click",e=>{const b=e.target.closest("button");if(b)$("gen-txt").value=b.textContent});
-let srcPrev=null;
 function genState(b){const has=!inClaude&&!!store.get("gemini_key");$("gen-go").disabled=b||!has||!src;
- $("gen-na").hidden=has;$("gen-na").textContent=inClaude?"Эта функция работает в приложении NarRedactor с ключом Gemini.":"Нужен ключ Gemini — нажмите «Подключить бесплатно» выше.";$("gen-undo").hidden=!srcPrev||b}
+ $("gen-na").hidden=has;$("gen-na").textContent=inClaude?"Эта функция работает в приложении NarRedactor с ключом Gemini.":"Нужен ключ Gemini — нажмите «Подключить бесплатно» выше."}
 const GIMG=["gemini-3.1-flash-image-preview","gemini-3.1-flash-image","gemini-nano-banana-2.1","gemini-2.5-flash-image"];
 function httpGet(url,headers,signal){
  if(window.AndroidBridge&&AndroidBridge.httpGet)return new Promise((res,rej)=>{const id="g"+(++cbN);cbs[id]=(code,txt)=>res({code,txt});
@@ -594,11 +604,60 @@ $("gen-go").onclick=async()=>{if(busy||!src)return;const t=$("gen-txt").value.tr
  try{const g=geo(1600);proc(g,st.a);const img=await toBlob(g,.9);
   const r=await geminiImage("Отредактируй это изображение: "+t.slice(0,500)+". Всё остальное сохрани как есть: композицию, ракурс, стиль и цвета. Верни отредактированное изображение.",img,ctl.signal);
   const im=new Image();await new Promise((res,rej)=>{im.onload=res;im.onerror=()=>rej({code:"api",message:"не удалось прочитать картинку"});im.src="data:"+r.mime+";base64,"+r.data});
-  const prev={src,st:snap(),hist:hist.slice(),fut:fut.slice(),info:$("info").textContent};
-  setSrc(im,"ИИ-правка · "+im.naturalWidth+"×"+im.naturalHeight);srcPrev=prev;
-  show("✦ Готово. Не понравилось — нажмите «Вернуть фото как было».")}catch(e){fail(e)}finally{aiState(false)}};
-$("gen-undo").onclick=()=>{if(!srcPrev)return;const p=srcPrev;srcPrev=null;src=p.src;st=JSON.parse(p.st);hist=p.hist;fut=p.fut;$("info").textContent=p.info;syncUI();render();thumbs();aiState(false);$("gen-go").after(out,$("ai-stop"));show("Вернул фото как было.")};
+  bakeReplace(im,"ИИ-правка · "+im.naturalWidth+"×"+im.naturalHeight,false);
+  show("✦ Готово. Не понравилось — нажмите ↶ вверху.")}catch(e){fail(e)}finally{aiState(false)}};
 
+// ---------- «запекание» правок (ластик, ИИ-правка) с отменой ----------
+const bake=[];
+function bakeReplace(img,label,keepAdj){bake.push({src,st:snap(),hist:hist.slice(),fut:fut.slice(),info:$("info").textContent});if(bake.length>15)bake.shift();
+ const a=keepAdj?{...st.a}:{...Z},pre=keepAdj?st.pre:0;src=img;st=fresh();st.a=a;st.pre=pre;hist=[];fut=[];$("info").textContent=label;clearMask();syncUI();render();thumbs();aiState(false)}
+function bakePop(){const p=bake.pop();if(!p)return;src=p.src;st=JSON.parse(p.st);hist=p.hist;fut=p.fut;$("info").textContent=p.info;clearMask();syncUI();render();thumbs();aiState(false)}
+
+// ---------- ластик ----------
+const mask=document.createElement("canvas"),mx=mask.getContext("2d");let eraseOn=false,drawing=false,lastPt=null,maskDirty=false;
+function clearMask(){mask.width=cv.width||1;mask.height=cv.height||1;maskDirty=false;$("er-go")&&($("er-go").disabled=true);drawOverlay()}
+function drawOverlay(){if(!lastOut)return;cx.drawImage(lastOut,0,0);if(eraseOn&&maskDirty&&!showOrig){cx.save();cx.globalAlpha=.55;cx.drawImage(mask,0,0);cx.restore()}}
+function cvPt(e){const r=cv.getBoundingClientRect(),b=5,w=r.width-2*b,h=r.height-2*b;return {x:(e.clientX-r.left-b)*cv.width/w,y:(e.clientY-r.top-b)*cv.height/h,k:cv.width/w}}
+function stroke(p){mx.strokeStyle=mx.fillStyle="#ff2a1a";mx.lineCap=mx.lineJoin="round";const sz=+$("er-size").value*p.k;mx.lineWidth=sz;
+ mx.beginPath();if(lastPt){mx.moveTo(lastPt.x,lastPt.y);mx.lineTo(p.x,p.y);mx.stroke()}else{mx.arc(p.x,p.y,sz/2,0,7);mx.fill()}lastPt=p;maskDirty=true;$("er-go").disabled=false;drawOverlay()}
+cv.addEventListener("pointerdown",e=>{if(!eraseOn||!src)return;e.preventDefault();if(mask.width!==cv.width||mask.height!==cv.height)clearMask();drawing=true;lastPt=null;try{cv.setPointerCapture(e.pointerId)}catch(_){}stroke(cvPt(e))});
+cv.addEventListener("pointermove",e=>{if(drawing){e.preventDefault();stroke(cvPt(e))}});
+["pointerup","pointercancel"].forEach(t=>cv.addEventListener(t,()=>{drawing=false;lastPt=null}));
+$("er-size").oninput=()=>{$("er-sv").textContent=$("er-size").value+" px"};
+$("er-clear").onclick=clearMask;
+// Заполнение дыры: пирамида «push-pull» + сглаживание + лёгкое зерно
+function inpaint(id,hole){const W=id.width,H=id.height,d=id.data;
+ let lv=[];let w=W,h=H;const r0=new Float32Array(W*H),g0=new Float32Array(W*H),b0=new Float32Array(W*H),w0=new Float32Array(W*H);
+ for(let i=0;i<W*H;i++){if(!hole[i]){r0[i]=d[i*4];g0[i]=d[i*4+1];b0[i]=d[i*4+2];w0[i]=1}}
+ lv.push({w:W,h:H,r:r0,g:g0,b:b0,a:w0});
+ while(w>1||h>1){const nw=Math.ceil(w/2),nh=Math.ceil(h/2),P=lv[lv.length-1],R=new Float32Array(nw*nh),G=new Float32Array(nw*nh),B=new Float32Array(nw*nh),A=new Float32Array(nw*nh);
+  for(let y=0;y<nh;y++)for(let x=0;x<nw;x++){let sr=0,sg=0,sb=0,sa=0;for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){const cx2=2*x+dx,cy2=2*y+dy;if(cx2>=w||cy2>=h)continue;const j=cy2*w+cx2,a=P.a[j];sr+=P.r[j]*a;sg+=P.g[j]*a;sb+=P.b[j]*a;sa+=a}
+   const k=y*nw+x;if(sa>0){R[k]=sr/sa;G[k]=sg/sa;B[k]=sb/sa}A[k]=Math.min(1,sa)}
+  lv.push({w:nw,h:nh,r:R,g:G,b:B,a:A});w=nw;h=nh}
+ const top=lv[lv.length-1];if(top.a[0]===0){top.r[0]=top.g[0]=top.b[0]=128}top.a[0]=1;
+ for(let l=lv.length-2;l>=0;l--){const L=lv[l],U=lv[l+1];
+  for(let y=0;y<L.h;y++){const fy=Math.max(0,Math.min(U.h-1,(y+.5)/2-.5)),y0=Math.floor(fy),y1=Math.min(U.h-1,y0+1),ty=fy-y0;
+   for(let x=0;x<L.w;x++){const k=y*L.w+x,a=L.a[k];if(a>=1)continue;const fx=Math.max(0,Math.min(U.w-1,(x+.5)/2-.5)),x0=Math.floor(fx),x1=Math.min(U.w-1,x0+1),tx=fx-x0;
+    const i00=y0*U.w+x0,i01=y0*U.w+x1,i10=y1*U.w+x0,i11=y1*U.w+x1,bl=(A)=>(A[i00]*(1-tx)+A[i01]*tx)*(1-ty)+(A[i10]*(1-tx)+A[i11]*tx)*ty;
+    L.r[k]=a*L.r[k]+(1-a)*bl(U.r);L.g[k]=a*L.g[k]+(1-a)*bl(U.g);L.b[k]=a*L.b[k]+(1-a)*bl(U.b);L.a[k]=1}}}
+ const idx=[];for(let i=0;i<W*H;i++)if(hole[i])idx.push(i);
+ for(let it=0;it<25;it++)for(const i of idx){const x=i%W,y=(i/W)|0;let sr=0,sg=0,sb=0,n=0;
+  for(const j of [x>0?i-1:-1,x<W-1?i+1:-1,y>0?i-W:-1,y<H-1?i+W:-1])if(j>=0){sr+=r0[j];sg+=g0[j];sb+=b0[j];n++}
+  r0[i]=sr/n;g0[i]=sg/n;b0[i]=sb/n}
+ let seed=777;for(const i of idx){seed=(seed*1103515245+12345)&0x7fffffff;const nz=(seed/0x7fffffff-.5)*10;d[i*4]=r0[i]+nz;d[i*4+1]=g0[i]+nz;d[i*4+2]=b0[i]+nz;d[i*4+3]=255}}
+$("er-go").onclick=()=>{if(!src||!maskDirty)return;const btn=$("er-go");btn.disabled=true;btn.textContent="Стираю…";
+ setTimeout(()=>{try{
+  const full=geo(Infinity),W=full.width,H=full.height,fm=document.createElement("canvas");fm.width=W;fm.height=H;const fmx=fm.getContext("2d");fmx.drawImage(mask,0,0,W,H);
+  const md=fmx.getImageData(0,0,W,H).data;let x0=W,y0=H,x1=-1,y1=-1;const hole0=new Uint8Array(W*H);
+  for(let i=0;i<W*H;i++)if(md[i*4+3]>40){hole0[i]=1;const x=i%W,y=(i/W)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  if(x1<0){btn.textContent="Стереть выделенное";return}
+  const m=Math.round(Math.max(24,(x1-x0+y1-y0)*.25));x0=Math.max(0,x0-m);y0=Math.max(0,y0-m);x1=Math.min(W-1,x1+m);y1=Math.min(H-1,y1+m);
+  const rw=x1-x0+1,rh=y1-y0+1,ctx=full.getContext("2d",{willReadFrequently:true}),id=ctx.getImageData(x0,y0,rw,rh),hole=new Uint8Array(rw*rh);
+  const dil=Math.max(1,Math.round(W/cv.width));
+  for(let y=0;y<rh;y++)for(let x=0;x<rw;x++){if(!hole0[(y+y0)*W+x+x0])continue;for(let dy=-dil;dy<=dil;dy++)for(let dx=-dil;dx<=dil;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&yy>=0&&xx<rw&&yy<rh)hole[yy*rw+xx]=1}}
+  inpaint(id,hole);ctx.putImageData(id,x0,y0);
+  bakeReplace(full,"Ластик · "+W+"×"+H,true);toast("Готово. Не понравилось — нажмите ↶")}catch(e){toast("Не получилось стереть")}
+  btn.textContent="Стереть выделенное"},40)};
 // ---------- интро ----------
 const slides=$("slides"),dots=[...$("idots").children],SN=dots.length;let si=0;
 function setSlide(i){si=i;dots.forEach((d,k)=>d.classList.toggle("on",k===i));[...slides.children].forEach((s,k)=>s.classList.toggle("on",k===i));$("inext").textContent=i===SN-1?"Начать":"Далее";$("iskip").style.visibility=i===SN-1?"hidden":"visible"}
