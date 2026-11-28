@@ -20,6 +20,7 @@ LAYOUT: снимок слева, пульт справа; на телефоне 
 --acc:#e5372b;--acc2:light-dark(#fde3e0,#3a1b19)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px max(3vw,16px)}
 h1{font:800 clamp(22px,3vw,30px)/1.05 Archivo,sans-serif;margin:0;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
@@ -63,6 +64,11 @@ h2{font:700 15px Archivo,sans-serif;margin:4px 0 0;color:var(--mute)}
 .modal div{background:var(--panel);padding:16px;border-radius:14px;max-width:min(92vw,900px);display:flex;flex-direction:column;gap:12px}
 .modal img{max-width:100%;max-height:70vh;object-fit:contain}
 .small{font-size:13px;color:var(--mute);margin:0}
+.keybox{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.keybox summary{cursor:pointer;min-height:28px;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+.keybox[open]>*:not(summary){margin-top:10px}
+.keybox a{color:var(--acc)}
+#key{width:100%;min-height:44px;font:16px Inter,sans-serif;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 textarea{width:100%;min-height:84px;font:16px/1.4 Inter,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
 .ai-big{min-height:56px;font-size:16px;width:100%}
 .aiout{white-space:pre-wrap;font-size:15px;line-height:1.5;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:none}
@@ -101,6 +107,12 @@ textarea{width:100%;min-height:84px;font:16px/1.4 Inter,sans-serif;padding:10px 
       <button role="tab" aria-selected="false" data-t="exp">Сохранить</button>
     </div>
     <div class="pane on" id="p-ai">
+      <details class="keybox" id="keybox" hidden>
+        <summary><b>Подключение ИИ</b> <span class="small" id="keystat"></span></summary>
+        <p class="small">Вне Claude ИИ работает через API-ключ Anthropic. Создайте ключ на <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> → API Keys. API оплачивается отдельно от подписки Claude, по факту использования. Ключ хранится только на этом устройстве.</p>
+        <input type="password" id="key" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
+        <div class="grid2"><button class="pri" id="keysave">Сохранить ключ</button><button id="keydel">Удалить</button></div>
+      </details>
       <p class="small" id="ai-na" hidden>ИИ работает, когда страница открыта в Claude. Остальные инструменты доступны как обычно.</p>
       <button class="pri ai-big" id="ai-auto">✦ Улучшить автоматически</button>
       <h2>Или опишите словами</h2>
@@ -111,7 +123,7 @@ textarea{width:100%;min-height:84px;font:16px/1.4 Inter,sans-serif;padding:10px 
       <button id="ai-cap">Разбор фото и подписи для соцсетей</button>
       <div class="aiout" id="ai-out" aria-live="polite"></div>
       <button id="ai-stop" hidden>Остановить</button>
-      <p class="small">ИИ видит уменьшенную копию снимка и использует ваш лимит Claude. Любое изменение можно отменить.</p>
+      <p class="small">ИИ видит уменьшенную копию снимка. Любое изменение можно отменить.</p>
     </div>
     <div class="pane" id="p-adj"></div>
     <div class="pane" id="p-flt"><div class="flt" id="flt"></div></div>
@@ -256,21 +268,54 @@ $("save").onclick=()=>{if(!src)return;const btn=$("save");btn.disabled=true;btn.
 $("mclose").onclick=()=>$("modal").classList.remove("on");
 
 // ---------- ИИ ----------
+// В Claude ИИ идёт через аккаунт Claude (sample); вне Claude (Android, браузер) — через API-ключ Anthropic.
 const SUG=["Теплее, как на закате","Драматично и контрастно","Мягко и светло","Как старая плёнка","Чёрно-белое, кинематографично","Для Instagram 4:5"];
 $("ai-sug").innerHTML=SUG.map(s=>`<button>${s}</button>`).join("");
 $("ai-sug").addEventListener("click",e=>{const b=e.target.closest("button");if(b){$("ai-txt").value=b.textContent;aiEdit()}});
+const inClaude=!!(window.claude&&claude.use);
+const MODEL="claude-sonnet-5-5";
 let smp=null,imgOK=false,ctl=null;
 const aiBtns=["ai-auto","ai-go","ai-cap"];
 const out=$("ai-out");
-function aiState(busy){aiBtns.forEach(id=>$(id).disabled=busy||!smp||!imgOK);$("ai-stop").hidden=!busy;$("ai-na").hidden=!!(smp&&imgOK)}
+function apiKey(){try{return (window.AndroidBridge&&AndroidBridge.getKey)?AndroidBridge.getKey():(localStorage.getItem("pl_key")||"")}catch(e){return ""}}
+function storeKey(k){try{if(window.AndroidBridge&&AndroidBridge.setKey)AndroidBridge.setKey(k);else if(k)localStorage.setItem("pl_key",k);else localStorage.removeItem("pl_key")}catch(e){}}
+const ready=()=>inClaude?!!(smp&&imgOK):!!apiKey();
+function aiState(busy){aiBtns.forEach(id=>$(id).disabled=busy||!ready());$("ai-stop").hidden=!busy;
+ $("ai-na").hidden=ready()||!inClaude;
+ const kb=$("keybox");kb.hidden=inClaude;if(!inClaude){const k=apiKey();$("keystat").textContent=k?"ИИ подключён · ключ …"+k.slice(-4):"ИИ не подключён — нужен API-ключ";if(!k)kb.open=true}}
 function show(t,err){out.textContent=t;out.classList.toggle("on",!!t);out.classList.toggle("err",!!err);out.classList.remove("dots")}
 function thinking(t){out.textContent=t;out.classList.add("on","dots");out.classList.remove("err")}
-const ERR={not_granted:"Доступ к ИИ не разрешён для этой страницы.",sampling_disabled:"ИИ недоступен для этого аккаунта.",rate_limited:"Слишком много запросов или исчерпан лимит. Попробуйте чуть позже.",session_expired:"Нужно заново войти в Claude.",image_rejected:"Не удалось передать это изображение.",refused:"ИИ не стал обрабатывать этот запрос. Попробуйте сформулировать иначе.",invalid_json:"ИИ ответил не в том формате. Попробуйте ещё раз."};
+const ERR={not_granted:"Доступ к ИИ не разрешён для этой страницы.",sampling_disabled:"ИИ недоступен для этого аккаунта.",rate_limited:"Слишком много запросов или исчерпан лимит. Попробуйте чуть позже.",session_expired:"Нужно заново войти в Claude.",image_rejected:"Не удалось передать это изображение.",refused:"ИИ не стал обрабатывать этот запрос. Попробуйте сформулировать иначе.",invalid_json:"ИИ ответил не в том формате. Попробуйте ещё раз.",bad_key:"API-ключ не подошёл. Проверьте его в блоке «Подключение ИИ».",no_credit:"На балансе API закончились средства. Пополните его на console.anthropic.com.",network:"Нет связи с сервером. Проверьте интернет."};
 function fail(e){if(e&&e.code==="cancelled"){show(e.text||"");return}
  if(e&&["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed","images_unavailable"].includes(e.code)){smp=null}
- show(ERR[e&&e.code]||"Связь с ИИ прервалась. Попробуйте ещё раз.",true)}
-try{if(window.claude&&claude.use)claude.use("sample").then(async x=>{smp=x;if(x){const l=await x.limits().catch(()=>null);imgOK=!!(l&&l.images)}aiState(false)}).catch(()=>aiState(false))}catch(e){}
-aiState(false);
+ show(ERR[e&&e.code]||(e&&e.message?"Ошибка ИИ: "+e.message:"Связь с ИИ прервалась. Попробуйте ещё раз."),true)}
+if(inClaude){try{claude.use("sample").then(async x=>{smp=x;if(x){const l=await x.limits().catch(()=>null);imgOK=!!(l&&l.images)}aiState(false)}).catch(()=>aiState(false))}catch(e){}}
+
+// --- прямой вызов Claude API ---
+let cbN=0;const cbs={};
+window.__aiCb=(id,code,txt)=>{const f=cbs[id];delete cbs[id];if(f)f(code,txt)};
+const blobB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(b)});
+function post(body,signal){const key=apiKey(),json=JSON.stringify(body);
+ if(window.AndroidBridge&&AndroidBridge.apiPost){return new Promise((res,rej)=>{const id="c"+(++cbN);cbs[id]=(code,txt)=>res({code,txt});
+  if(signal)signal.addEventListener("abort",()=>{delete cbs[id];rej({code:"cancelled"})});AndroidBridge.apiPost(id,json,key)})}
+ return fetch("https://api.anthropic.com/v1/messages",{method:"POST",signal,headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:json})
+  .then(async r=>({code:r.status,txt:await r.text()}),e=>{throw (e&&e.name==="AbortError")?{code:"cancelled"}:{code:"network"}})}
+async function apiAsk(prompt,blob,signal){const data=await blobB64(blob);
+ const {code,txt}=await post({model:MODEL,max_tokens:1500,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data}},{type:"text",text:prompt}]}]},signal);
+ let j=null;try{j=JSON.parse(txt)}catch(e){}
+ const msg=j&&j.error&&j.error.message||"";
+ if(code!==200)throw{code:code===401||code===403?"bad_key":code===429||code===529?"rate_limited":code===-1?"network":/credit|balance/i.test(msg)?"no_credit":"api",message:msg};
+ const t=((j&&j.content)||[]).filter(c=>c.type==="text").map(c=>c.text).join("").trim();if(!t)throw{code:"api",message:"пустой ответ"};return t}
+
+// --- единый интерфейс ---
+async function askText(prompt,img,onText,signal){
+ if(inClaude){const r=await smp(prompt,{images:[img],signal,onText:({text})=>onText(text)});return r.text}
+ const t=await apiAsk(prompt,img,signal);onText(t);return t}
+async function askJSON(prompt,img,signal){
+ if(inClaude)return smp.json(prompt,{images:[img],signal,cache:false});
+ const t=await apiAsk(prompt+"\nБез пояснений вне JSON.",img,signal);const a=t.indexOf("{"),b=t.lastIndexOf("}");
+ if(a<0||b<a)throw{code:"invalid_json"};try{return JSON.parse(t.slice(a,b+1))}catch(e){throw{code:"invalid_json"}}}
+
 const toBlob=(c,q)=>new Promise(r=>c.toBlob(r,"image/jpeg",q||.85));
 function cur(){const o={};SL.forEach(([k])=>o[k]=st.a[k]);o.mode=st.a.mode;o.ratio=st.ratio;return o}
 const SPEC="Параметры и диапазоны: "+SL.map(([k,n,mn,mx])=>`${k} (${n}) от ${mn} до ${mx}`).join("; ")+'; mode: "" (цвет), "bw" (ч/б) или "sepia"; ratio: "orig", "1" (1:1), "0.8" (4:5), "1.5" (3:2), "1.7778" (16:9), "0.5625" (9:16). Ноль — без изменений. Яркость и контраст ±10–30 уже заметны; не перебарщивай.';
@@ -281,20 +326,23 @@ function applyAI(r){if(!r||typeof r!=="object")throw{code:"invalid_json"};
   st.a.mode=["bw","sepia"].includes(r.mode)?r.mode:"";if(RAT.some(x=>x[0]===String(r.ratio)))st.ratio=String(r.ratio);st.pre=-1});
  if(st.ratio!==geoBefore)thumbs();
  show("✦ "+(typeof r.note==="string"&&r.note?r.note:"Готово.")+"\nНе понравилось — нажмите «Отменить».")}
-async function runJSON(task){if(!smp||!src)return;ctl=new AbortController();aiState(true);thinking("Смотрю на фото");
+async function runJSON(task){if(!ready()||!src)return;ctl=new AbortController();aiState(true);thinking("Смотрю на фото");
  try{const img=await toBlob(geo(1200));
-  const r=await smp.json(task+"\n\nНа изображении — исходный снимок без обработки. Текущие настройки: "+JSON.stringify(cur())+"\n\n"+SPEC+"\n\n"+FMT,{images:[img],signal:ctl.signal,cache:false});
+  const r=await askJSON(task+"\n\nНа изображении — исходный снимок без обработки. Текущие настройки: "+JSON.stringify(cur())+"\n\n"+SPEC+"\n\n"+FMT,img,ctl.signal);
   applyAI(r)}catch(e){fail(e)}finally{aiState(false)}}
 $("ai-auto").onclick=()=>runJSON("Ты — опытный фоторедактор. Оцени снимок (экспозицию, баланс белого, контраст, цвета, композицию) и подбери настройки, которые сделают его лучше, но естественно. Меняй ratio только если обрезка явно улучшит композицию.");
 function aiEdit(){const t=$("ai-txt").value.trim();if(!t){$("ai-txt").focus();return}
  runJSON("Ты — фоторедактор. Пользователь просит изменить обработку снимка так: «"+t.slice(0,600)+"». Подбери настройки под эту просьбу, учитывая содержимое снимка.")}
 $("ai-go").onclick=aiEdit;
 $("ai-txt").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();aiEdit()}});
-$("ai-cap").onclick=async()=>{if(!smp||!src)return;ctl=new AbortController();aiState(true);thinking("Изучаю снимок");
+$("ai-cap").onclick=async()=>{if(!ready()||!src)return;ctl=new AbortController();aiState(true);thinking("Изучаю снимок");
  try{const img=await toBlob(cv,.85);
-  await smp("Посмотри на эту обработанную фотографию. Ответь по-русски простым текстом без markdown (без звёздочек и решёток), кратко:\nЧто на фото — одно предложение.\nСоветы — 2–3 конкретных совета по обработке или кадрированию.\nПодписи — 3 варианта подписи для соцсетей, разной тональности, с 2–3 хэштегами.",
-   {images:[img],signal:ctl.signal,onText:({text})=>show(text)})}catch(e){fail(e)}finally{aiState(false)}};
+  await askText("Посмотри на эту обработанную фотографию. Ответь по-русски простым текстом без markdown (без звёздочек и решёток), кратко:\nЧто на фото — одно предложение.\nСоветы — 2–3 конкретных совета по обработке или кадрированию.\nПодписи — 3 варианта подписи для соцсетей, разной тональности, с 2–3 хэштегами.",img,t=>show(t),ctl.signal)}catch(e){fail(e)}finally{aiState(false)}};
 $("ai-stop").onclick=()=>ctl&&ctl.abort();
+// --- ключ ---
+$("keysave").onclick=()=>{const k=$("key").value.trim();if(!/^sk-ant-/.test(k)){toast("Ключ должен начинаться с sk-ant-");return}storeKey(k);$("key").value="";$("keybox").open=false;aiState(false);toast("Ключ сохранён на этом устройстве")};
+$("keydel").onclick=()=>{storeKey("");aiState(false);toast("Ключ удалён")};
+aiState(false);
 
 // ---------- приложение ----------
 function appIcon(){const c=document.createElement("canvas");c.width=c.height=256;const g=c.getContext("2d");
@@ -312,8 +360,6 @@ try{if(window.claude&&claude.use)claude.use("desktop").then(async d=>{if(!d)retu
 
 // Android: фото, которым поделились из галереи
 window.photoLabOpen=d=>{fetch(d).then(r=>r.blob()).then(b=>load(new File([b],"photo."+(b.type.split("/")[1]||"jpg"),{type:b.type||"image/jpeg"}))).catch(()=>toast("Не удалось открыть фото"))};
-// Вне Claude ИИ недоступен — прячем вкладку и открываем «Настройки»
-if(!window.claude){document.querySelector('.tabs [data-t="ai"]').remove();const t=document.querySelector('.tabs [data-t="adj"]');t.setAttribute("aria-selected","true");$("p-ai").classList.remove("on");$("p-adj").classList.add("on")}
 
 src=sample();syncUI();render();thumbs();
 }

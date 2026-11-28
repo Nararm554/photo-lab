@@ -45,6 +45,21 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
         web.setWebViewClient(new WebViewClient() {
+            // Внешние ссылки (например, на сайт Anthropic) открываем в браузере
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest req) {
+                Uri u = req.getUrl();
+                String scheme = u.getScheme();
+                if ("http".equals(scheme) || "https".equals(scheme)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, u));
+                    } catch (Exception ignored) {
+                    }
+                    return true;
+                }
+                return false;
+            }
+
             @Override
             public void onPageFinished(WebView view, String url) {
                 pageReady = true;
@@ -141,6 +156,60 @@ public class MainActivity extends Activity {
 
     /** Мост для JavaScript: сохранение готового фото в галерею (Pictures/Фотолаборатория). */
     class Bridge {
+        private android.content.SharedPreferences prefs() {
+            return getSharedPreferences("photolab", MODE_PRIVATE);
+        }
+
+        @JavascriptInterface
+        public String getKey() {
+            return prefs().getString("api_key", "");
+        }
+
+        @JavascriptInterface
+        public void setKey(String key) {
+            prefs().edit().putString("api_key", key == null ? "" : key).apply();
+        }
+
+        /** Запрос к Claude API в фоне; ответ возвращается в window.__aiCb(id, httpCode, text). */
+        @JavascriptInterface
+        public void apiPost(final String id, final String body, final String key) {
+            new Thread(() -> {
+                int code;
+                String text;
+                try {
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+                            new java.net.URL("https://api.anthropic.com/v1/messages").openConnection();
+                    c.setRequestMethod("POST");
+                    c.setDoOutput(true);
+                    c.setConnectTimeout(30000);
+                    c.setReadTimeout(240000);
+                    c.setRequestProperty("content-type", "application/json");
+                    c.setRequestProperty("x-api-key", key);
+                    c.setRequestProperty("anthropic-version", "2023-06-01");
+                    try (OutputStream o = c.getOutputStream()) {
+                        o.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                    code = c.getResponseCode();
+                    InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                    ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                    if (in != null) {
+                        byte[] chunk = new byte[16 * 1024];
+                        int n;
+                        while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
+                        in.close();
+                    }
+                    text = buf.toString("UTF-8");
+                } catch (Exception e) {
+                    code = -1;
+                    text = "{\"error\":{\"message\":" + org.json.JSONObject.quote(String.valueOf(e.getMessage())) + "}}";
+                }
+                final String js = "window.__aiCb&&window.__aiCb(" + org.json.JSONObject.quote(id) + ","
+                        + code + "," + org.json.JSONObject.quote(text)
+                        .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
+            }).start();
+        }
+
         @JavascriptInterface
         public boolean saveImage(String dataUrl, String fileName) {
             try {
