@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "PhotoLab"
+rootProject.name = "NarRedactor"
 include(":app")

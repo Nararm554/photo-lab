@@ -30,11 +30,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(Color.parseColor("#161515"));
-        getWindow().setNavigationBarColor(Color.parseColor("#161515"));
+        getWindow().setStatusBarColor(Color.parseColor("#141313"));
+        getWindow().setNavigationBarColor(Color.parseColor("#141313"));
 
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#161515"));
+        web.setBackgroundColor(Color.parseColor("#141313"));
         setContentView(web);
 
         WebSettings s = web.getSettings();
@@ -157,35 +157,40 @@ public class MainActivity extends Activity {
     /** Мост для JavaScript: сохранение готового фото в галерею (Pictures/Фотолаборатория). */
     class Bridge {
         private android.content.SharedPreferences prefs() {
-            return getSharedPreferences("photolab", MODE_PRIVATE);
+            return getSharedPreferences("narredactor", MODE_PRIVATE);
         }
 
         @JavascriptInterface
-        public String getKey() {
-            return prefs().getString("api_key", "");
+        public String getPref(String key) {
+            return prefs().getString(key, "");
         }
 
         @JavascriptInterface
-        public void setKey(String key) {
-            prefs().edit().putString("api_key", key == null ? "" : key).apply();
+        public void setPref(String key, String value) {
+            prefs().edit().putString(key, value == null ? "" : value).apply();
         }
 
-        /** Запрос к Claude API в фоне; ответ возвращается в window.__aiCb(id, httpCode, text). */
+        /** POST-запрос к ИИ (Gemini или Claude) в фоне; ответ уходит в window.__aiCb(id, httpCode, text). */
         @JavascriptInterface
-        public void apiPost(final String id, final String body, final String key) {
+        public void httpPost(final String id, final String url, final String headersJson, final String body) {
             new Thread(() -> {
                 int code;
                 String text;
                 try {
-                    java.net.HttpURLConnection c = (java.net.HttpURLConnection)
-                            new java.net.URL("https://api.anthropic.com/v1/messages").openConnection();
+                    if (!url.startsWith("https://generativelanguage.googleapis.com/") && !url.startsWith("https://api.anthropic.com/")) {
+                        throw new Exception("адрес не разрешён");
+                    }
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
                     c.setRequestMethod("POST");
                     c.setDoOutput(true);
                     c.setConnectTimeout(30000);
                     c.setReadTimeout(240000);
-                    c.setRequestProperty("content-type", "application/json");
-                    c.setRequestProperty("x-api-key", key);
-                    c.setRequestProperty("anthropic-version", "2023-06-01");
+                    org.json.JSONObject h = new org.json.JSONObject(headersJson);
+                    java.util.Iterator<String> keys = h.keys();
+                    while (keys.hasNext()) {
+                        String k = keys.next();
+                        c.setRequestProperty(k, h.getString(k));
+                    }
                     try (OutputStream o = c.getOutputStream()) {
                         o.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     }
@@ -210,6 +215,7 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        /** Сохранение готового фото в галерею (Pictures/NarRedactor). */
         @JavascriptInterface
         public boolean saveImage(String dataUrl, String fileName) {
             try {
@@ -221,8 +227,7 @@ public class MainActivity extends Activity {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
                 v.put(MediaStore.Images.Media.MIME_TYPE, mime);
-                v.put(MediaStore.Images.Media.RELATIVE_PATH,
-                        Environment.DIRECTORY_PICTURES + "/Фотолаборатория");
+                v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/NarRedactor");
                 Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
                 if (uri == null) return false;
                 try (OutputStream out = getContentResolver().openOutputStream(uri)) {
