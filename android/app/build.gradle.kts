@@ -14,9 +14,23 @@ android {
         versionName = "2.0"
     }
 
+    // Постоянная подпись: обновления ставятся поверх старой версии
+    signingConfigs {
+        create("nar") {
+            storeFile = file("narredactor.jks")
+            storePassword = "narredactor"
+            keyAlias = "narredactor"
+            keyPassword = "narredactor"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("nar")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("nar")
         }
     }
 
