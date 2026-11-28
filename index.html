@@ -248,6 +248,7 @@ $("save").onclick=()=>{if(!src)return;const btn=$("save");btn.disabled=true;btn.
   if(f==="jpeg"){const w=document.createElement("canvas");w.width=g.width;w.height=g.height;const k=w.getContext("2d");k.fillStyle="#fff";k.fillRect(0,0,w.width,w.height);k.drawImage(g,0,0);g=w}
   g.toBlob(async b=>{btn.disabled=false;btn.textContent="Скачать фото";if(!b){toast("Не получилось сохранить");return}
    const fn=name+"-edit."+ext;
+   if(window.AndroidBridge){const r=new FileReader();r.onload=()=>{let ok=false;try{ok=window.AndroidBridge.saveImage(r.result,fn)}catch(e){}toast(ok?"Сохранено в галерею: Pictures/Фотолаборатория":"Не удалось сохранить")};r.readAsDataURL(b);return}
    if(!window.claude){const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=fn;document.body.appendChild(a);a.click();a.remove();toast("Фото сохранено");return}
    if(dl){try{await dl.save({filename:fn,data:b});toast("Фото сохранено");return}catch(e){if(e&&e.code==="declined"){toast("Сохранение отменено");return}}}
    $("mimg").src=URL.createObjectURL(b);$("modal").classList.add("on")},"image/"+f,+$("q").value/100)}
@@ -308,6 +309,11 @@ try{if(window.claude&&claude.use)claude.use("desktop").then(async d=>{if(!d)retu
  const s=await d.install.state().catch(()=>"unavailable");if(s!=="available")return;
  const b=$("inst");b.hidden=false;b.onclick=async()=>{try{const r=await d.install.request();if(r==="installed"){b.hidden=true;toast("Приложение устанавливается")}else if(r==="failed")toast("Не удалось установить")}catch(e){toast("Не удалось установить")}}
 }).catch(()=>{})}catch(e){}
+
+// Android: фото, которым поделились из галереи
+window.photoLabOpen=d=>{fetch(d).then(r=>r.blob()).then(b=>load(new File([b],"photo."+(b.type.split("/")[1]||"jpg"),{type:b.type||"image/jpeg"}))).catch(()=>toast("Не удалось открыть фото"))};
+// Вне Claude ИИ недоступен — прячем вкладку и открываем «Настройки»
+if(!window.claude){document.querySelector('.tabs [data-t="ai"]').remove();const t=document.querySelector('.tabs [data-t="adj"]');t.setAttribute("aria-selected","true");$("p-ai").classList.remove("on");$("p-adj").classList.add("on")}
 
 src=sample();syncUI();render();thumbs();
 }
