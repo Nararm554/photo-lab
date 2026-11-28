@@ -198,6 +198,15 @@ a{color:var(--acc)}
           <div class="aiout" id="ai-out" hidden aria-live="polite"></div>
           <button id="ai-stop" hidden>Остановить</button>
         </div>
+        <div class="card" id="genCard">
+          <div class="rowh"><h3>Убрать лишнее</h3><span class="chip" style="min-height:26px;display:inline-flex;align-items:center;border:1px solid var(--line)">ИИ · Gemini</span></div>
+          <p class="small">ИИ перерисует фото: уберёт надписи, кнопки, лишние предметы или заменит фон. Результат — новое фото примерно 1000 px по длинной стороне.</p>
+          <textarea id="gen-txt" placeholder="Что убрать или изменить? Например: убери весь текст, кнопки и значки интерфейса"></textarea>
+          <div class="chips" id="gen-sug"></div>
+          <button class="big" id="gen-go">Изменить картинку</button>
+          <button id="gen-undo" hidden>↶ Вернуть фото как было</button>
+          <p class="small" id="gen-na" hidden></p>
+        </div>
       </div>
       <div class="pane" id="p-adj"></div>
       <div class="pane" id="p-flt"><p class="small">Нажмите на фильтр — потом можно подправить его во вкладке «Настройки».</p><div class="flt" id="flt"></div></div>
@@ -417,7 +426,7 @@ document.querySelectorAll(".sheet").forEach(s=>{s.addEventListener("click",e=>{i
 document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelectorAll(".sheet").forEach(s=>s.hidden=true)});
 
 // ---------- загрузка ----------
-function setSrc(img,label){src=img;hist=[];fut=[];st=fresh();$("empty").hidden=true;cv.hidden=false;$("cmp").hidden=false;$("info").textContent=label;
+function setSrc(img,label){src=img;srcPrev=null;hist=[];fut=[];st=fresh();$("empty").hidden=true;cv.hidden=false;$("cmp").hidden=false;$("info").textContent=label;
  ["saveBtn","autoBtn"].forEach(id=>$(id).disabled=false);$("autoNote").hidden=true;syncUI();render();thumbs();aiState(false)}
 function load(f){if(!f||!(f.type||"").startsWith("image/")){toast("Это не изображение");return}const u=URL.createObjectURL(f),im=new Image();
  im.onload=()=>{name=(f.name||"photo").replace(/\.[^.]+$/,"");setSrc(im,im.naturalWidth+"×"+im.naturalHeight)};
@@ -464,7 +473,7 @@ const inClaude=!!(window.claude&&claude.use);
 let smp=null,imgOK=false,ctl=null,busy=false;
 const out=$("ai-out");
 function provider(){if(inClaude)return (smp&&imgOK)?"app":null;const p=store.get("provider")||"gemini";return store.get(p+"_key")?p:null}
-function aiState(b){busy=b;const p=provider();["ai-auto","ai-go","ai-cap"].forEach(id=>$(id).disabled=b||!p||!src);$("ai-stop").hidden=!b;
+function aiState(b){busy=b;genState(b);const p=provider();["ai-auto","ai-go","ai-cap"].forEach(id=>$(id).disabled=b||!p||!src);$("ai-stop").hidden=!b;
  const s=$("aiStatus");s.disabled=inClaude;
  if(inClaude){s.className="chip "+(p?"ok":"warn");s.textContent=p?"Через Claude":"Недоступен";$("aiHint").textContent=p?(src?"Работает через ваш аккаунт Claude.":"Сначала выберите фото."):"ИИ недоступен в этом окне."}
  else{s.className="chip "+(p?"ok":"warn");s.textContent=p?(p==="gemini"?"Gemini ✓":"Claude ✓"):"Подключить бесплатно →";
@@ -527,7 +536,7 @@ function applyAI(r){if(!r||typeof r!=="object")throw{code:"invalid_json"};
  commit(()=>{SL.forEach(([k,,mn,mx])=>{const v=Math.round(Number(r[k]));st.a[k]=isFinite(v)?Math.max(mn,Math.min(mx,v)):0});
   st.a.mode=["bw","sepia"].includes(r.mode)?r.mode:"";if(RAT.some(x=>x[0]===String(r.ratio)))st.ratio=String(r.ratio);st.pre=-1});
  show("✦ "+(typeof r.note==="string"&&r.note?r.note:"Готово.")+"\nНе понравилось — нажмите ↶ вверху.")}
-async function runJSON(task){if(busy||!provider()||!src)return;ctl=new AbortController();aiState(true);thinking("Смотрю на фото");
+async function runJSON(task){if(busy||!provider()||!src)return;$("ai-cap").after(out,$("ai-stop"));ctl=new AbortController();aiState(true);thinking("Смотрю на фото");
  try{const img=await toBlob(geo(1200));
   applyAI(await askJSON(task+"\n\nНа изображении — исходный снимок без обработки. Текущие настройки: "+JSON.stringify(cur())+"\n\n"+SPEC+"\n\n"+JFMT,img,ctl.signal))}catch(e){fail(e)}finally{aiState(false)}}
 $("ai-auto").onclick=()=>runJSON("Ты — опытный фоторедактор. Оцени снимок (экспозицию, баланс белого, контраст, цвета, композицию) и подбери настройки, которые сделают его лучше, но естественно. Меняй ratio только если обрезка явно улучшит композицию.");
@@ -535,10 +544,48 @@ function aiEdit(){if(!provider()){if(!inClaude)$("aiStatus").click();return}cons
  runJSON("Ты — фоторедактор. Пользователь просит изменить обработку снимка так: «"+t.slice(0,600)+"». Подбери настройки под эту просьбу, учитывая содержимое снимка.")}
 $("ai-go").onclick=aiEdit;
 $("ai-txt").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();aiEdit()}});
-$("ai-cap").onclick=async()=>{if(busy||!provider()||!src)return;ctl=new AbortController();aiState(true);thinking("Изучаю снимок");
+$("ai-cap").onclick=async()=>{if(busy||!provider()||!src)return;$("ai-cap").after(out,$("ai-stop"));ctl=new AbortController();aiState(true);thinking("Изучаю снимок");
  try{const img=await toBlob(cv,.85);
   await askText("Посмотри на эту обработанную фотографию. Ответь по-русски простым текстом без markdown (без звёздочек и решёток), кратко:\nЧто на фото — одно предложение.\nСоветы — 2–3 конкретных совета по обработке или кадрированию.\nПодписи — 3 варианта подписи для соцсетей, разной тональности, с 2–3 хэштегами.",img,t=>show(t),ctl.signal)}catch(e){fail(e)}finally{aiState(false)}};
 $("ai-stop").onclick=()=>ctl&&ctl.abort();
+
+// ---------- ИИ-редактирование картинки (Gemini) ----------
+const GSUG=["Убери весь текст и интерфейс","Убери людей на фоне","Замени фон на однотонный","Сделай небо закатным"];
+$("gen-sug").innerHTML=GSUG.map(s=>`<button>${s}</button>`).join("");
+$("gen-sug").addEventListener("click",e=>{const b=e.target.closest("button");if(b)$("gen-txt").value=b.textContent});
+let srcPrev=null;
+function genState(b){const has=!inClaude&&!!store.get("gemini_key");$("gen-go").disabled=b||!has||!src;
+ $("gen-na").hidden=has;$("gen-na").textContent=inClaude?"Эта функция работает в приложении NarRedactor с ключом Gemini.":"Нужен ключ Gemini — нажмите «Подключить бесплатно» выше.";$("gen-undo").hidden=!srcPrev||b}
+const GIMG=["gemini-3.1-flash-image-preview","gemini-3.1-flash-image","gemini-nano-banana-2.1","gemini-2.5-flash-image"];
+async function geminiImage(prompt,blob,signal){const data=await blobB64(blob),key=store.get("gemini_key");let last=null;
+ for(const m of GIMG){
+  const body={contents:[{role:"user",parts:[{inline_data:{mime_type:"image/jpeg",data}},{text:prompt}]}],generationConfig:{responseModalities:["TEXT","IMAGE"]}};
+  const {code,txt}=await httpPost("https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent",{"content-type":"application/json","x-goog-api-key":key},JSON.stringify(body),signal);
+  const j=pj(txt),msg=(j&&j.error&&j.error.message)||"";
+  if(code===200){const c=j&&j.candidates&&j.candidates[0];const parts=(c&&c.content&&c.content.parts)||[];
+   const im=parts.map(p=>p.inlineData||p.inline_data).find(x=>x&&x.data);
+   if(im)return {mime:im.mimeType||im.mime_type||"image/png",data:im.data};
+   if(!c&&j&&j.promptFeedback&&j.promptFeedback.blockReason)throw{code:"refused"};
+   if(c&&/SAFETY|PROHIBITED|BLOCK/i.test(c.finishReason||""))throw{code:"refused"};
+   const t=parts.filter(p=>typeof p.text==="string"&&!p.thought).map(p=>p.text).join(" ").trim();
+   throw{code:"api",message:t||"модель не вернула картинку"}}
+  if(/location is not supported|not available in your country|region/i.test(msg))throw{code:"region",message:msg};
+  if(code===404||(code===400&&/not found|is not supported/i.test(msg)&&!/billing/i.test(msg)))continue;
+  if((code===429&&/limit: 0|free.?tier/i.test(msg))||/billing|paid tier|upgrade/i.test(msg)){last={code:"img_paid",message:msg};continue}
+  if(code===400&&/API key|API_KEY/i.test(msg)||code===401||code===403)throw{code:"bad_key",message:msg};
+  if(code===429||code===503){last={code:"rate_limited",message:msg};continue}
+  throw{code:code===-1?"network":"api",message:msg}}
+ throw last||{code:"img_paid"}}
+ERR.img_paid="Изменение картинки недоступно на бесплатном тарифе Google для вашего ключа. Для этой функции нужен платный аккаунт в Google AI Studio (раздел Billing). Остальные функции ИИ работают бесплатно.";
+$("gen-go").onclick=async()=>{if(busy||!src)return;const t=$("gen-txt").value.trim();if(!t){$("gen-txt").focus();toast("Напишите, что убрать или изменить");return}
+ $("gen-go").after(out,$("ai-stop"));ctl=new AbortController();aiState(true);thinking("Перерисовываю фото, это может занять до минуты");out.scrollIntoView({block:"nearest"});
+ try{const g=geo(1600);proc(g,st.a);const img=await toBlob(g,.9);
+  const r=await geminiImage("Отредактируй это изображение: "+t.slice(0,500)+". Всё остальное сохрани как есть: композицию, ракурс, стиль и цвета. Верни отредактированное изображение.",img,ctl.signal);
+  const im=new Image();await new Promise((res,rej)=>{im.onload=res;im.onerror=()=>rej({code:"api",message:"не удалось прочитать картинку"});im.src="data:"+r.mime+";base64,"+r.data});
+  const prev={src,st:snap(),hist:hist.slice(),fut:fut.slice(),info:$("info").textContent};
+  setSrc(im,"ИИ-правка · "+im.naturalWidth+"×"+im.naturalHeight);srcPrev=prev;
+  show("✦ Готово. Не понравилось — нажмите «Вернуть фото как было».")}catch(e){fail(e)}finally{aiState(false)}};
+$("gen-undo").onclick=()=>{if(!srcPrev)return;const p=srcPrev;srcPrev=null;src=p.src;st=JSON.parse(p.st);hist=p.hist;fut=p.fut;$("info").textContent=p.info;syncUI();render();thumbs();aiState(false);$("gen-go").after(out,$("ai-stop"));show("Вернул фото как было.")};
 
 // ---------- интро ----------
 const slides=$("slides"),dots=[...$("idots").children],SN=dots.length;let si=0;
