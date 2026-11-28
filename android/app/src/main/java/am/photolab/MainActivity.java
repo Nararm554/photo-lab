@@ -215,6 +215,46 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        /** GET-запрос (список моделей Gemini); ответ уходит в window.__aiCb(id, httpCode, text). */
+        @JavascriptInterface
+        public void httpGet(final String id, final String url, final String headersJson) {
+            new Thread(() -> {
+                int code;
+                String text;
+                try {
+                    if (!url.startsWith("https://generativelanguage.googleapis.com/")) {
+                        throw new Exception("адрес не разрешён");
+                    }
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                    c.setConnectTimeout(30000);
+                    c.setReadTimeout(60000);
+                    org.json.JSONObject h = new org.json.JSONObject(headersJson);
+                    java.util.Iterator<String> keys = h.keys();
+                    while (keys.hasNext()) {
+                        String k = keys.next();
+                        c.setRequestProperty(k, h.getString(k));
+                    }
+                    code = c.getResponseCode();
+                    InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                    ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                    if (in != null) {
+                        byte[] chunk = new byte[16 * 1024];
+                        int n;
+                        while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
+                        in.close();
+                    }
+                    text = buf.toString("UTF-8");
+                } catch (Exception e) {
+                    code = -1;
+                    text = "{}";
+                }
+                final String js = "window.__aiCb&&window.__aiCb(" + org.json.JSONObject.quote(id) + ","
+                        + code + "," + org.json.JSONObject.quote(text)
+                        .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
+            }).start();
+        }
+
         /** Сохранение готового фото в галерею (Pictures/NarRedactor). */
         @JavascriptInterface
         public boolean saveImage(String dataUrl, String fileName) {

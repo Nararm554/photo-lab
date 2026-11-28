@@ -491,7 +491,7 @@ function thinking(t){out.textContent=t;out.hidden=false;out.classList.add("dots"
 const ERR={not_granted:"Доступ к ИИ не разрешён для этой страницы.",sampling_disabled:"ИИ недоступен для этого аккаунта.",rate_limited:"Лимит запросов исчерпан. Попробуйте позже (бесплатный лимит Gemini обновляется раз в сутки).",session_expired:"Нужно заново войти в Claude.",image_rejected:"Не удалось передать это изображение.",refused:"ИИ не стал обрабатывать этот запрос. Попробуйте сформулировать иначе.",invalid_json:"ИИ ответил не в том формате. Попробуйте ещё раз.",bad_key:"Ключ не подошёл. Нажмите на статус вверху карточки и вставьте ключ заново.",no_credit:"На балансе API закончились средства.",network:"Нет связи с сервером. Проверьте интернет.",region:"Этот ИИ недоступен в вашей стране. Попробуйте другой вариант подключения."};
 function fail(e){if(e&&e.code==="cancelled"){show(e.text||"");return}
  if(e&&["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed","images_unavailable"].includes(e.code))smp=null;
- show(ERR[e&&e.code]||(e&&e.message?"Ошибка ИИ: "+e.message:"Связь с ИИ прервалась. Попробуйте ещё раз."),true)}
+ show((ERR[e&&e.code]||(e&&e.message?"Ошибка ИИ: "+e.message:"Связь с ИИ прервалась. Попробуйте ещё раз."))+(e&&e.detail?"\n\nОтвет Google:\n"+e.detail:""),true)}
 if(inClaude){try{claude.use("sample").then(async x=>{smp=x;if(x){const l=await x.limits().catch(()=>null);imgOK=!!(l&&l.images)}aiState(false)}).catch(()=>aiState(false))}catch(e){}}
 let cbN=0;const cbs={};window.__aiCb=(id,code,txt)=>{const f=cbs[id];delete cbs[id];if(f)f(code,txt)};
 const blobB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(b)});
@@ -557,26 +557,38 @@ let srcPrev=null;
 function genState(b){const has=!inClaude&&!!store.get("gemini_key");$("gen-go").disabled=b||!has||!src;
  $("gen-na").hidden=has;$("gen-na").textContent=inClaude?"Эта функция работает в приложении NarRedactor с ключом Gemini.":"Нужен ключ Gemini — нажмите «Подключить бесплатно» выше.";$("gen-undo").hidden=!srcPrev||b}
 const GIMG=["gemini-3.1-flash-image-preview","gemini-3.1-flash-image","gemini-nano-banana-2.1","gemini-2.5-flash-image"];
-async function geminiImage(prompt,blob,signal){const data=await blobB64(blob),key=store.get("gemini_key");let last=null;
- for(const m of GIMG){
+function httpGet(url,headers,signal){
+ if(window.AndroidBridge&&AndroidBridge.httpGet)return new Promise((res,rej)=>{const id="g"+(++cbN);cbs[id]=(code,txt)=>res({code,txt});
+  if(signal)signal.addEventListener("abort",()=>{delete cbs[id];rej({code:"cancelled"})});AndroidBridge.httpGet(id,url,JSON.stringify(headers))});
+ return fetch(url,{headers,signal}).then(async r=>({code:r.status,txt:await r.text()}),e=>{throw (e&&e.name==="AbortError")?{code:"cancelled"}:{code:"network"}})}
+let imgModels=null;
+async function findImageModels(key,signal){if(imgModels)return imgModels;let found=[];
+ try{const {code,txt}=await httpGet("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",{"x-goog-api-key":key},signal);const j=pj(txt);
+  if(code===200&&j&&j.models)found=j.models.filter(m=>/image/i.test(m.name)&&!/imagen/i.test(m.name)&&(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>m.name.replace(/^models\//,""))
+   .sort((a,b)=>(/flash/.test(b)-/flash/.test(a))||(/preview|exp/.test(a)-/preview|exp/.test(b))||b.localeCompare(a))}catch(e){if(e&&e.code==="cancelled")throw e}
+ imgModels=[...new Set([...found,...GIMG])];return imgModels}
+async function geminiImage(prompt,blob,signal){const data=await blobB64(blob),key=store.get("gemini_key");let last=null;const tried=[];
+ const models=await findImageModels(key,signal);
+ for(const m of models.slice(0,6)){
   const body={contents:[{role:"user",parts:[{inline_data:{mime_type:"image/jpeg",data}},{text:prompt}]}],generationConfig:{responseModalities:["TEXT","IMAGE"]}};
   const {code,txt}=await httpPost("https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent",{"content-type":"application/json","x-goog-api-key":key},JSON.stringify(body),signal);
-  const j=pj(txt),msg=(j&&j.error&&j.error.message)||"";
+  const j=pj(txt),msg=(j&&j.error&&j.error.message)||"";tried.push(m+" → "+code+(msg?": "+msg.split("\n")[0].slice(0,160):""));
   if(code===200){const c=j&&j.candidates&&j.candidates[0];const parts=(c&&c.content&&c.content.parts)||[];
    const im=parts.map(p=>p.inlineData||p.inline_data).find(x=>x&&x.data);
    if(im)return {mime:im.mimeType||im.mime_type||"image/png",data:im.data};
    if(!c&&j&&j.promptFeedback&&j.promptFeedback.blockReason)throw{code:"refused"};
    if(c&&/SAFETY|PROHIBITED|BLOCK/i.test(c.finishReason||""))throw{code:"refused"};
    const t=parts.filter(p=>typeof p.text==="string"&&!p.thought).map(p=>p.text).join(" ").trim();
-   throw{code:"api",message:t||"модель не вернула картинку"}}
-  if(/location is not supported|not available in your country|region/i.test(msg))throw{code:"region",message:msg};
-  if(code===404||(code===400&&/not found|is not supported/i.test(msg)&&!/billing/i.test(msg)))continue;
-  if((code===429&&/limit: 0|free.?tier/i.test(msg))||/billing|paid tier|upgrade/i.test(msg)){last={code:"img_paid",message:msg};continue}
-  if(code===400&&/API key|API_KEY/i.test(msg)||code===401||code===403)throw{code:"bad_key",message:msg};
-  if(code===429||code===503){last={code:"rate_limited",message:msg};continue}
-  throw{code:code===-1?"network":"api",message:msg}}
- throw last||{code:"img_paid"}}
-ERR.img_paid="Изменение картинки недоступно на бесплатном тарифе Google для вашего ключа. Для этой функции нужен платный аккаунт в Google AI Studio (раздел Billing). Остальные функции ИИ работают бесплатно.";
+   last={code:"api",message:t||"модель не вернула картинку"};continue}
+  if(/location is not supported|not available in your country/i.test(msg))throw{code:"region",message:msg};
+  if(code===400&&/API key not valid|API_KEY_INVALID/i.test(msg)||code===401)throw{code:"bad_key",message:msg};
+  if(code===-1)throw{code:"network",message:msg};
+  if(code===429&&!/limit: 0|free.?tier|billing/i.test(msg)){last=last||{code:"rate_limited",message:msg};continue}
+  if((code===429)||/billing|paid tier|upgrade|free tier/i.test(msg)){last={code:"img_paid",message:msg};continue}
+  if(!last)last={code:"img_none",message:msg}}
+ const e=last||{code:"img_none"};e.detail=tried.join("\n");throw e}
+ERR.img_none="Не нашлось модели Google, которая может редактировать картинки с вашим ключом.";
+ERR.img_paid="Google не даёт редактировать картинки бесплатно с вашим ключом: нужен платный аккаунт Google AI Studio (Billing). Остальные функции ИИ работают бесплатно.";
 $("gen-go").onclick=async()=>{if(busy||!src)return;const t=$("gen-txt").value.trim();if(!t){$("gen-txt").focus();toast("Напишите, что убрать или изменить");return}
  $("gen-go").after(out,$("ai-stop"));ctl=new AbortController();aiState(true);thinking("Перерисовываю фото, это может занять до минуты");out.scrollIntoView({block:"nearest"});
  try{const g=geo(1600);proc(g,st.a);const img=await toBlob(g,.9);
