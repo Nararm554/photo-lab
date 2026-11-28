@@ -471,10 +471,10 @@ function aiState(b){busy=b;const p=provider();["ai-auto","ai-go","ai-cap"].forEa
   $("aiHint").textContent=p?(src?"Опишите, что изменить, или нажмите «Умное улучшение».":"Сначала выберите фото."):"Нужен бесплатный ключ Gemini — займёт минуту. Нажмите «Подключить бесплатно»."}}
 $("aiStatus").onclick=()=>{if(inClaude)return;setPv(store.get("provider")||"gemini");$("key").value="";openSheet("sh-ai")};
 function setPv(p){document.querySelectorAll(".seg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.p===p));$("pv-gemini").hidden=p!=="gemini";$("pv-claude").hidden=p!=="claude";
- $("key").placeholder=p==="gemini"?"Ключ Gemini (начинается с AIza…)":"Ключ Claude (sk-ant-…)";$("key").dataset.p=p}
+ $("key").placeholder=p==="gemini"?"Вставьте ключ Gemini":"Ключ Claude (sk-ant-…)";$("key").dataset.p=p}
 document.querySelector(".seg").onclick=e=>{const b=e.target.closest("button");if(b)setPv(b.dataset.p)};
 $("keysave").onclick=()=>{const p=$("key").dataset.p||"gemini",k=$("key").value.trim();
- if(p==="gemini"&&!/^AIza/.test(k)){toast("Ключ Gemini начинается с AIza");return}if(p==="claude"&&!/^sk-ant-/.test(k)){toast("Ключ Claude начинается с sk-ant-");return}
+ if(p==="gemini"&&(k.length<20||/\s/.test(k))){toast("Похоже, ключ скопирован не полностью");return}if(p==="claude"&&!/^sk-ant-/.test(k)){toast("Ключ Claude начинается с sk-ant-");return}
  store.set(p+"_key",k);store.set("provider",p);$("key").value="";$("sh-ai").hidden=true;aiState(false);toast("ИИ подключён")};
 $("keydel").onclick=()=>{store.set("gemini_key","");store.set("claude_key","");store.set("provider","");$("sh-ai").hidden=true;aiState(false);toast("ИИ отключён, ключи удалены")};
 function show(t,err){out.textContent=t;out.hidden=!t;out.classList.toggle("err",!!err);out.classList.remove("dots")}
